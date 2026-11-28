@@ -103,6 +103,7 @@ public sealed class RoutedOtEntryRepository(
         }
 
         await localRepository.SaveAsync(entry);
+        modeService.SetLocalIsSupabaseSnapshot(false);
     }
 
     public async Task DeleteAsync(OtEntry entry)
@@ -114,6 +115,7 @@ public sealed class RoutedOtEntryRepository(
         }
 
         await localRepository.DeleteAsync(entry);
+        modeService.SetLocalIsSupabaseSnapshot(false);
     }
 
     public async Task ClearAsync()
@@ -125,5 +127,6 @@ public sealed class RoutedOtEntryRepository(
         }
 
         await localRepository.ClearAsync();
+        modeService.SetLocalIsSupabaseSnapshot(false);
     }
 }

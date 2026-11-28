@@ -29,6 +29,7 @@ public partial class App : Application
     private readonly ISupabaseSessionService _sessionService;
     private readonly IDataSourceModeService _modeService;
     private readonly ISupabaseConfigService _configService;
+    private bool _initializationStarted;
 
     public App(
         IServiceProvider services,
@@ -58,8 +59,23 @@ public partial class App : Application
                 VerticalOptions = LayoutOptions.Center
             }
         };
-        InitializeAsync().SafeFireAndForget(_ =>
-            MainThread.BeginInvokeOnMainThread(() => MainPage = new AppShell()));
+    }
+
+    protected override Window CreateWindow(IActivationState? activationState)
+    {
+        var window = base.CreateWindow(activationState);
+
+        // Start only when a real window exists. On Android the process can also be started in the
+        // background (e.g. by a reminder notification receiver) with no UI; running the Supabase
+        // check there used to time out waiting for a dialog and silently switch to local SQLite.
+        if (!_initializationStarted)
+        {
+            _initializationStarted = true;
+            InitializeAsync().SafeFireAndForget(_ =>
+                MainThread.BeginInvokeOnMainThread(() => MainPage = new AppShell()));
+        }
+
+        return window;
     }
 
     public static Task ShowMainAsync()
@@ -81,8 +97,8 @@ public partial class App : Application
             }
             catch
             {
-                // Never leave the user stuck on the loading spinner.
-                await _modeService.SetUseSupabaseAsync(false);
+                // Never leave the user stuck on the loading spinner, but keep the chosen data source:
+                // only the user may switch to local SQLite. Reads already fall back to local if Supabase fails.
             }
         }
 
@@ -142,32 +158,26 @@ public partial class App : Application
     {
         return MainThread.InvokeOnMainThreadAsync(async () =>
         {
-            var page = MainPage;
-            // On a cold start the loading page may not be attached to a window yet; an action sheet
-            // requested before that never completes, which left the spinner running forever.
-            if (page is null || !await WaitForPageReadyAsync(page))
-            {
-                return UseLocalChoice;
-            }
-
+            // The loading page may not be attached to its window yet; an action sheet requested before
+            // that never completes. Wait for it, and never pick "Use local SQLite" on the user's behalf.
+            var page = await WaitForMainPageReadyAsync();
             return await page.DisplayActionSheet(message, null, ExitAppChoice, RetryChoice, UseLocalChoice)
                 ?? RetryChoice;
         });
     }
 
-    private static async Task<bool> WaitForPageReadyAsync(Page page)
+    private async Task<Page> WaitForMainPageReadyAsync()
     {
-        for (var i = 0; i < 100; i++) // up to ~10 seconds
+        while (true)
         {
-            if (page.IsLoaded && page.Window is not null && page.Handler is not null)
+            var page = MainPage;
+            if (page is not null && page.IsLoaded && page.Window is not null && page.Handler is not null)
             {
-                return true;
+                return page;
             }
 
             await Task.Delay(100);
         }
-
-        return false;
     }
 
     private async Task ApplyRemindersOnStartupAsync(AppSettings settings)

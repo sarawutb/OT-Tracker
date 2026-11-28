@@ -34,7 +34,13 @@ The `net8.0-windows…` build command in README.md is out of date.
   - Entry writes and deletes do **not** fall back; Supabase errors reach the caller.
   - Settings saves always write to local SQLite first, then try Supabase and ignore any Supabase error.
 - `DataSyncService` copies snapshots between the two sources when Supabase is turned on or off, or when the user syncs manually.
-- At startup, `App.InitializeAsync` checks the Supabase connection with a 5-second timeout. If the check fails, it asks the user to switch to local SQLite or exit. It then shows `PinPage` if PIN lock is on, or `AppShell` otherwise, and schedules reminders.
+- At startup, `App.CreateWindow` starts `App.InitializeAsync` once. It is not started from the constructor, because Android can start the process in the background with no window (for example, a reminder notification receiver).
+  - `InitializeAsync` restores the saved session and checks the Supabase connection, with an 8-second timeout.
+  - If the check fails, it shows Retry, Use local SQLite, or Exit. Retry recreates the client and reuses the saved session.
+  - The app never switches to local SQLite on its own; only the user's choice does that.
+  - After the check, it shows `PinPage` if PIN lock is on, or `AppShell` otherwise, and schedules reminders.
+- The Preference `ot_tracker_local_is_snapshot` (`IDataSourceModeService.LocalIsSupabaseSnapshot`) is true only when local SQLite is an untouched copy of Supabase. Snapshot and sync set it; any local entry write clears it. When reconnecting in Settings, the "Which data do you want to keep?" prompt appears only when this flag is false.
+- The saved Supabase session is cleared only by Disconnect in Settings, never by a Gotrue `SignedOut` event, because that event can fire when an offline token refresh fails.
 - All dependency injection is set up in `src/OTTracker/MauiProgram.cs`. Register every new service, ViewModel and Page there.
 
 ## Conventions and gotchas

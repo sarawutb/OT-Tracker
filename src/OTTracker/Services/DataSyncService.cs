@@ -96,6 +96,7 @@ public sealed class DataSyncService(
             await supabaseEntries.SaveAsync(remoteEntry);
         }
 
+        modeService.SetLocalIsSupabaseSnapshot(true);
         return localData.Count;
     }
 
@@ -124,6 +125,8 @@ public sealed class DataSyncService(
         {
             await localEntries.SaveAsync(CloneForLocal(entry));
         }
+
+        modeService.SetLocalIsSupabaseSnapshot(true);
     }
 
     private static OtEntry CloneForSupabase(OtEntry entry) => Clone(entry, id: 0);

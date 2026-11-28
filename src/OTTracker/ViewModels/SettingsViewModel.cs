@@ -381,7 +381,9 @@ public sealed partial class SettingsViewModel : BaseViewModel
 
                 var localData = await _localEntries.GetAllAsync();
                 var uploadLocal = false;
-                if (localData.Count > 0)
+                // Only ask when this device may hold data Supabase does not have. An untouched snapshot
+                // (e.g. after the app fell back to SQLite) is simply replaced by the Supabase data.
+                if (localData.Count > 0 && !_modeService.LocalIsSupabaseSnapshot)
                 {
                     const string useCloud = "Use Supabase data (replace this device)";
                     const string useLocal = "Upload this device's data (replace Supabase)";
